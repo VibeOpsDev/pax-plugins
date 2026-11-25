@@ -7,21 +7,21 @@
 > 2. 앱에 v1 로그인 코드가 **이미 있다** — 토큰을 주소로 받는 `app/auth/sso/route.ts` 와 `SSO_SECRET` 을 쓰는 코드.
 >
 > 할 수 있는 일은 그 앱의 **유지보수**뿐이다 — 로그인 버그 수정, 사내 데이터 호출 추가, 서비스 ID 교정, 키 교체 배선.
-> 앱에 아직 로그인 코드가 없는데 `ssoProtocol` 이 `'v1'` 이면 이 코드를 새로 만들지 말고 멈춘다(SKILL.md 규칙 -0.5 — "이 서비스에는 지금 pable studio 로그인을 붙일 수 없어요. pable studio 관리자에게 문의해 주세요" — 사용자에게 방식 이름을 말하지 않는다). 등록의 방식은 바뀌지 않으므로 v1 앱을 v2 로 옮기는 것도 이 문서 범위가 아니다.
+> 앱에 아직 로그인 코드가 없는데 `ssoProtocol` 이 `'v1'` 이면 이 코드를 새로 만들지 말고 멈춘다(SKILL.md 규칙 -0.5 — "이 앱에는 지금 pable studio 로그인을 붙일 수 없어요. pable studio 관리자에게 문의해 주세요" — 사용자에게 방식 이름을 말하지 않는다). 등록의 방식은 바뀌지 않으므로 v1 앱을 v2 로 옮기는 것도 이 문서 범위가 아니다.
 > v1 코드에 v2 파일(`/auth/sso/callback`·`SSO_CLIENT_SECRET`)을 더하지도 마라 — 두 방식을 섞으면 로그인이 되지 않는다.
 
-v1 프로토콜: pable studio 가 서비스별 키(`SSO_SECRET`, HS256)로 서명한 60초 JWT 를 앱의 `/auth/sso?token=` 으로 보내고,
+v1 프로토콜: pable studio 가 앱별 키(`SSO_SECRET`, HS256)로 서명한 60초 JWT 를 앱의 `/auth/sso?token=` 으로 보내고,
 앱은 같은 키로 검증한 뒤 자체 세션 JWT 로 재서명해 쿠키에 둔다. pable studio API(Bearer)는 그 세션 토큰을 그대로 보낸다.
 
 ## 1. 동작 개요 + 파일
 
 ```
-[사용자] → pable studio 대시보드에서 서비스 카드 클릭
-  → pable studio가 60초 JWT 발급 → 서비스의 /auth/sso?token=... 로 리디렉트
+[사용자] → pable studio 대시보드에서 앱 카드 클릭
+  → pable studio가 60초 JWT 발급 → 앱의 /auth/sso?token=... 로 리디렉트
     → /auth/sso: 토큰 검증 → 자체 세션 JWT 재서명 → 쿠키 저장 → / 로 이동
 
 [세션 없음·만료] → {PORTAL_URL}/dashboard?error=sso_required&service={SERVICE_ID}
-  → (pable studio에 로그인돼 있지 않으면 로그인) → pable studio가 이 서비스로 자동 재진입 → 위 /auth/sso 흐름
+  → (pable studio에 로그인돼 있지 않으면 로그인) → pable studio가 이 앱으로 자동 재진입 → 위 /auth/sso 흐름
 ```
 
 | 파일 | 역할 |
@@ -39,7 +39,7 @@ pable studio에 등록된 식별자이고 **지어내는 값이 아니다.** JWT
 - **`serviceClaimPinned: false` = 잠정값** — 관리자가 승인할 때 다른 최종 ID 로 확정할 수 있다.
 - **`serviceClaimPinned: true` 라도 래치가 아니다** — 승격 서비스 삭제·등록 재오픈 시 원래 값으로 되돌아온다. 어느 쪽이든 **배포 직전 재조회해 대조**하고, 달라졌으면 `SSO_SERVICE_ID` env 로 교체한다(코드의 `SERVICE_ID` 리터럴은 고치지 않는다).
 - **비밀이 아니다** — `SSO_SECRET` 과 달리 채팅으로 다뤄도 된다.
-- 자리표시자(`'my-service'`)인 채로 배포되면 pable studio가 이 앱을 찾지 못해 **세션이 만료돼도 자동 재진입이 안 되고(토스트만 뜬다) 에러 화면에 서비스 이름이 비어 보인다.**
+- 자리표시자(`'my-service'`)인 채로 배포되면 pable studio가 이 앱을 찾지 못해 **세션이 만료돼도 자동 재진입이 안 되고(토스트만 뜬다) 에러 화면에 앱 이름이 비어 보인다.**
 
 ## 3. 설정값 (v1)
 
@@ -49,7 +49,7 @@ pable studio에 등록된 식별자이고 **지어내는 값이 아니다.** JWT
 - (선택) `ALLOWED_TENANT_IDS` — 특정 회사만 허용할 때.
 - 저장·변경 뒤에는 `request_vercel_deploy` 로 재배포해야 배포에 반영된다. "키가 안 맞아요"/`sso_failed` 는 코드보다 재배포를 먼저 해 본다.
 - **로컬 실왕복**: `SSO_SECRET`·`SSO_SERVICE_ID`·`PORTAL_URL` 을 **PAX 웹 [코드] 탭의 `.env.local` 에서 복사**하는 것이 우선이다(확인 횟수를 쓰지 않는다).
-- ⚠️ **(v1) 스코프만 바꿀 때는 키를 바꾸지 않는다**(2026-10-14~) — 사용자가 pable studio "내 서비스" 화면 서비스 카드의 **"SSO 관리"**에서 권한 변경을 신청하면
+- ⚠️ **(v1) 스코프만 바꿀 때는 키를 바꾸지 않는다**(2026-10-14~) — 사용자가 pable studio "내 서비스" 화면 앱 카드의 **"SSO 관리"**에서 권한 변경을 신청하면
   키는 그대로다(제거는 바로, 추가는 관리자 승인 뒤 다음 토큰부터) — 배선·재배포도 필요 없다.
   **키 재발급(회전)은 키가 새어 나갔거나 키 확인 한도를 다 썼을 때만** 쓴다 — 이전 키가 **즉시 무효화**돼 배포된 앱의 로그인이 그 자리에서 끊기므로,
   사용자가 pable studio에서 진행하고 승인 뒤 `claim_portal_sso_key` 를 `force: true` 로 호출해 새 키를 교체 배선 → 재배포한다. 도구가 회전을 먼저 제안하지 않는다.
@@ -57,7 +57,7 @@ pable studio에 등록된 식별자이고 **지어내는 값이 아니다.** JWT
 
 ## 4. 코어 코드 (v1)
 
-**`SERVICE_ID` 는 pable studio가 준 값**이다 — 위 §2 "서비스 ID" 절차로 받아서 그대로 넣는다(지어내지 마라). **`COOKIE_NAME` 은 반대로 임의 고유값**이면 된다(다른 서비스와만 안 겹치면 됨, 예: `scheduler_sso`).
+**`SERVICE_ID` 는 pable studio가 준 값**이다 — 위 §2 "서비스 ID" 절차로 받아서 그대로 넣는다(지어내지 마라). **`COOKIE_NAME` 은 반대로 임의 고유값**이면 된다(다른 앱과만 안 겹치면 됨, 예: `scheduler_sso`).
 
 ### 세션 타입 (`SSOPayload`)
 
@@ -446,9 +446,9 @@ const res = await fetch(`${origin}/api/org/users/${encodeURIComponent(email)}`, 
 
 ## 7. 에러 프로토콜 (v1)
 
-pable studio로 보내는 주소는 한 형식이다: `{PORTAL_URL}/dashboard?error={코드}&service={SERVICE_ID}`. 이 서비스가 보내는 코드는 `sso_required`·`sso_failed`·`borrowing_inactive` **세 가지뿐**이다 — 표에 없는 코드는 pable studio가 조용히 무시한다.
+pable studio로 보내는 주소는 한 형식이다: `{PORTAL_URL}/dashboard?error={코드}&service={SERVICE_ID}`. 이 앱이 보내는 코드는 `sso_required`·`sso_failed`·`borrowing_inactive` **세 가지뿐**이다 — 표에 없는 코드는 pable studio가 조용히 무시한다.
 
-**규칙 7 — 세션 없음·만료는 `sso_required` 로 pable studio에 보낸다.** pable studio가 (로그인돼 있지 않으면 로그인을 받은 뒤) 이 서비스로 **자동 재진입**시킨다 — 사용자가 카드를 다시 찾을 필요가 없다. 자동 재진입 대상은 정식 서비스와 **등록자 본인의** 개발 등록이고, 그 밖(공유 링크로 들어온 다른 테스터 등)은 pable studio 대시보드에 안내 토스트가 뜬다. 같은 탭에서 60초 안에 자동 재진입이 반복되면 pable studio가 멈추고 안내를 띄운다.
+**규칙 7 — 세션 없음·만료는 `sso_required` 로 pable studio에 보낸다.** pable studio가 (로그인돼 있지 않으면 로그인을 받은 뒤) 이 앱으로 **자동 재진입**시킨다 — 사용자가 카드를 다시 찾을 필요가 없다. 자동 재진입 대상은 정식 서비스와 **등록자 본인의** 개발 등록이고, 그 밖(공유 링크로 들어온 다른 테스터 등)은 pable studio 대시보드에 안내 토스트가 뜬다. 같은 탭에서 60초 안에 자동 재진입이 반복되면 pable studio가 멈추고 안내를 띄운다.
 - `&target=local` — 로컬(`next dev`)에서만 붙인다. 생략하면 운영 배포로 재진입한다. pable studio에 로컬 포트가 등록돼 있어야 하고, 없으면 토스트로 끝난다.
 - 로그아웃은 예외 — 자체 `/login` 으로 보낸다(`sso_required` 면 곧바로 다시 로그인된다).
 - 🚫 `{PORTAL_URL}/auth/redirect?serviceId=` 를 쓰지 마라 — pable studio 내부 경로다. 정식 승격 전 앱은 "서비스를 찾을 수 없음"이 되고, pable studio에 로그인돼 있지 않으면 로그인 화면으로 자동 연결되지 않는다.
@@ -457,8 +457,8 @@ pable studio로 보내는 주소는 한 형식이다: `{PORTAL_URL}/dashboard?er
 |---|---|---|
 | `sso_required` | 세션 없음·만료, `/auth/sso` 에 토큰 없이 직접 접근 (정상) | pable studio가 로그인 후 자동 재진입 (대상이 아니면 토스트) |
 | `sso_failed` | 실제 검증 실패 (키·tenant 불일치) | pable studio 토스트 + 관리자 로깅 — 자동 재시도 안 함 |
-| `borrowing_inactive` | 공유받은 서비스인데 공유 회수·공개 해제 직후 토큰 (`via='grant'` + `borrowing_active` 아님) | pable studio 토스트 (공유 권한 회수 안내) |
-| `sso_not_issued` | 키 미승인 (pable studio가 진입 전 차단·발급 — 이 서비스는 emit·handle 안 함) | 관리자 승인 대기 안내 (코드 수정 대상 아님) |
+| `borrowing_inactive` | 공유받은 앱인데 공유 회수·공개 해제 직후 토큰 (`via='grant'` + `borrowing_active` 아님) | pable studio 토스트 (공유 권한 회수 안내) |
+| `sso_not_issued` | 키 미승인 (pable studio가 진입 전 차단·발급 — 이 앱은 emit·handle 안 함) | 관리자 승인 대기 안내 (코드 수정 대상 아님) |
 
 에러가 보이면 **코드를 다시 고치기 전에 pable studio부터 확인**하도록 안내:
 `sso_failed` → `SSO_SECRET` 불일치 / "SSO 연동" 체크 누락(토큰 미수신) / **`SERVICE_ID` 불일치**.
@@ -468,9 +468,9 @@ pable studio로 보내는 주소는 한 형식이다: `{PORTAL_URL}/dashboard?er
 
 | 증상 | 1순위 원인 | 확인·조치 |
 |---|---|---|
-| pable studio로 간 뒤 이 서비스로 자동으로 돌아오지 않고 토스트만 뜬다, 또는 에러 화면에 서비스 이름이 비어 보인다 | `SERVICE_ID` 가 pable studio 값과 다름 (가장 흔함). 그 밖에 승격 전 앱을 등록자가 아닌 사용자가 쓰는 경우(정상), 로컬인데 pable studio에 로컬 포트 미등록 | **주소창의 `?service=` 값**이 pable studio "내 서비스" 카드의 **"서비스 ID" 칩**과 글자 그대로 같은지 대조 → 다르면 `SSO_SERVICE_ID` env 로 교정 후 재배포 |
+| pable studio로 간 뒤 이 앱으로 자동으로 돌아오지 않고 토스트만 뜬다, 또는 에러 화면에 앱 이름이 비어 보인다 | `SERVICE_ID` 가 pable studio 값과 다름 (가장 흔함). 그 밖에 승격 전 앱을 등록자가 아닌 사용자가 쓰는 경우(정상), 로컬인데 pable studio에 로컬 포트 미등록 | **주소창의 `?service=` 값**이 pable studio "내 서비스" 카드의 **"서비스 ID" 칩**과 글자 그대로 같은지 대조 → 다르면 `SSO_SERVICE_ID` env 로 교정 후 재배포 |
 | pable studio와 이 앱을 오가다 "방금 전에 이 서비스로 자동 접속을 시도했어요" 안내가 뜬다 | 세션 쿠키가 저장·전달되지 않는다 — `route.ts`·`page.tsx`·로그아웃의 `COOKIE_NAME` 불일치, 또는 http 주소에서 secure 쿠키 | 세 파일의 `COOKIE_NAME` 이 같은지, 배포 주소가 https 인지 확인 |
 | 로그인은 되는데 pable studio 데이터가 401 | 스코프 미승인, 또는 DEV_BYPASS mock(`token: null`) | pable studio에서 스코프 승인 상태 확인. mock 은 원래 pable studio API 를 못 부른다 |
-| pable studio로 갔는데 아무 안내도 없다 | 표에 없는 코드를 보냈다 | 이 서비스가 보내는 코드는 `sso_required`·`sso_failed`·`borrowing_inactive` 세 가지뿐이어야 한다. 임의 코드를 지어내지 마라 |
+| pable studio로 갔는데 아무 안내도 없다 | 표에 없는 코드를 보냈다 | 이 앱이 보내는 코드는 `sso_required`·`sso_failed`·`borrowing_inactive` 세 가지뿐이어야 한다. 임의 코드를 지어내지 마라 |
 
 > 서버 로그에도 단서가 있다 — `SERVICE_ID` 불일치는 `[sso] SERVICE_ID 불일치` 경고로 남는다(배포 로그 확인 — 로컬 AI 는 `get_deploy_logs`).

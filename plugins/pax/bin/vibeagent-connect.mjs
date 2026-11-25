@@ -31,7 +31,7 @@ import { acquirePendingLock } from './lib/pendingLock.mjs';
 
 const MCP_URL = process.env.CLAUDE_CODE_MCP_SERVER_URL || 'https://owen-vibeagent-git-develop-polaris-office.vercel.app/api/local-ai/mcp';
 /** 배포 시 서버가 치환(미치환 개발본이면 연결 전 확인을 건너뛴다 — `connectPreflight` 가 형식으로 거른다). */
-const PLUGIN_VERSION = '2.2.5';
+const PLUGIN_VERSION = '2.5.0';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = resolve(HERE, '..');
 /**
@@ -330,7 +330,14 @@ function consumeDone(st, path) {
   remove(path);
   process.stdout.write(`PAX 연결 완료: ${repoUrl}\n`);
   if (sessionId) {
-    process.stdout.write('이 채팅에만 연결됐어요. 폴더 파일과 스킬은 다른 채팅과 공유되므로 자동으로 변경하지 않습니다.\n');
+    // Codex — 이 스크립트는 플러그인 폴더에서 돌아 사용자의 작업 폴더를 모른다(프록시 cwd = 플러그인 루트). 그래서 폴더는 건드리지 않고,
+    // 로컬 개발 준비는 작업 폴더를 아는 AI 가 이어서 한다(pax-local-setup — 폴더 remote 대조가 다른 채팅의 프로젝트 폴더를 지킨다).
+    // 2.3.1 전에는 폴더를 바꾸지 않는다는 문장으로 끝나 AI 가 연결만 알리고 멈췄다(2026-11 Codex 실측).
+    process.stdout.write(
+      '이 채팅에만 연결됐어요. 사용자에게 다시 묻지 말고 이어서 pax-local-setup 스킬 순서대로 이 프로젝트의 로컬 개발 환경을 준비하세요. ' +
+        '먼저 지금 작업 폴더의 Git 저장소 주소를 위 저장소와 대조합니다 — 같으면 clone 없이 그 폴더에서, Git 저장소가 아니면 그 폴더 안에 clone 해서 진행하고, ' +
+        '다른 프로젝트의 폴더면(같은 폴더를 쓰는 다른 채팅의 프로젝트일 수 있어요) 아무것도 바꾸지 말고 어느 쪽으로 할지 사용자에게 한 번 물어보세요.\n',
+    );
     process.exit(0);
   }
   const connectedSlug = repoUrlToSlug(repoUrl);

@@ -42,19 +42,19 @@ pable studio 주소 → `PORTAL_URL`(토큰 발급자 — 글자 그대로) · �
 ## 로그인 방식 (`ssoProtocol`) — 새 등록은 전부 v2
 
 - pable studio가 **등록마다 처음 키를 신청할 때 한 번** 정하고 바꾸지 않는다. **새 신청은 v2 다**(client_id `dev-{등록 id}` + client secret, 인가 코드 + PKCE + ES256) —
-  pable studio 는 새 등록에 v1 을 발급하지 않는다. `'v1'`(서비스별 HS256 키 `SSO_SECRET`)은 **이미 v1 키를 받은 기존 등록**뿐이고, 그 앱의
+  pable studio 는 새 등록에 v1 을 발급하지 않는다. `'v1'`(앱별 HS256 키 `SSO_SECRET`)은 **이미 v1 키를 받은 기존 등록**뿐이고, 그 앱의
   유지보수만 `sso-v1.md` 로 한다(앱에 v1 코드가 없으면 만들지 않는다 — SKILL.md 규칙 -0.5). `null` = 신청 전.
   사용자는 몰라도 된다 — 코드 레시피를 고르는 근거일 뿐이다.
 - **pable studio 가 아직 v2 를 지원하지 않으면**(상태 응답에 `sso_protocol` 칸이 없다 — migration 010 이전 pable studio) `request_portal_sso_key` 가
   **신청하지 않고** `reason: "v2_unavailable"` 로 멈춘다. 그대로 신청하면 그 등록이 v1 으로 영구 고정되기 때문이다. 신청 결과가 v1 으로 오면
   (`loginCodeBlocked: true`) 로그인 코드를 만들지 않고 안내만 한다.
 - `request_portal_sso_key` 결과의 `protocol`, `get_portal_registration` 의 `ssoProtocol`·`clientId`·`scopeChangePending` 으로 본다.
-- client_id 는 **정식 서비스로 승격해도 바뀌지 않는다**(`serviceClaimHint` 도 client_id).
+- 승격되면 client_id(`clientId`·`serviceClaimHint`)는 정식 서비스 ID(`approvedServiceId`)다 — 보이고 전하는 서비스 ID 는 그 값 하나다. 승격 때 로그인 연동이 옮겨졌으면 개발 단계 ID(`dev-{등록 id}`)도 pable studio 가 기한 없이 계속 받아 그 값으로 로그인하는 앱도 끊기지 않지만, `SSO_CLIENT_ID` 가 아직 그 값이면 정식 서비스 ID 로 바꾸기를 한 번 권한다(`get_portal_registration` 안내). 옮겨지지 않은 등록(`ssoClientIdState` 가 `'not_moved'` — pable studio 가 알려 준다)은 개발 단계 ID 로 로그인되지 않는다 — `SSO_CLIENT_ID` 를 바꾸지 말고 pable studio 관리자에게 서비스 ⋯ 메뉴 › SSO 설정 › 로그인 연동 확인을 요청한다(로그인 키는 서비스 담당자에게).
 - **배포 주소는 도메인 루트**(`https://도메인`)여야 한다 — pable studio 는 경로 아래 주소(`https://host/app`)도 받지만 돌아갈 주소를 **그 경로 아래**로 등록해, 도메인 루트 전용인 PAX 로그인 코드와 맞지 않는다. 그래서 `request_portal_sso_key` 가 경로 있는 주소는 `url_has_path` 로 신청하지 않는다. 키를 받은 뒤 배포 주소에 경로를 붙여도 로그인이 끊긴다("등록되지 않은 서비스").
 - **(v2 출시 전 확인) 로그인 유지 스위치** — pable studio 운영자 설정의 SSO v2 **'로그인 유지' 전역 스위치가 켜져 있어야** 한다.
   꺼져 있으면 refresh token 이 발급되지 않아 **로그인 1분쯤 뒤부터** `getAccessToken()` 이 `login_required` 다 — ① pable studio API(Bearer)
   호출이 멈추고(데이터 API `sso_required`) ② `requireLiveSession()` 으로 연 민감한 동작(삭제·권한 변경·외부 발송 — 레시피 규칙 12)이 누를 때마다
-  다시 로그인을 요구한다. 둘 다 없는 앱(읽기 화면만)은 영향이 없다. '사내망 전용' 서비스는 스위치와 무관하게 로그인 유지가 없다. 코드로 고칠 수 없으니
+  다시 로그인을 요구한다. 둘 다 없는 앱(읽기 화면만)은 영향이 없다. '사내망 전용' 앱은 스위치와 무관하게 로그인 유지가 없다. 코드로 고칠 수 없으니
   사용자에게 pable studio 관리자 확인을 요청한다(레시피 `sso-v2.md` 의 출시 전 체크리스트).
 
 ## SSO 연동 플래그 (`supportsSso`) — 상태머신보다 먼저
@@ -85,7 +85,8 @@ pable studio 주소 → `PORTAL_URL`(토큰 발급자 — 글자 그대로) · �
 
 ## client_id (`clientId`)
 
-- 토큰의 `aud` 이자 `SSO_CLIENT_ID` 값(`dev-{등록 id}`). `serviceClaimHint` 도 같은 값이다. 승격해도 바뀌지 않는다 — 비밀이 아니다.
+- `SSO_CLIENT_ID` 에 넣는 값 — 승격 전 `dev-{등록 id}`, 정식 서비스로 승격되면 정식 서비스 ID(`approvedServiceId`). `serviceClaimHint` 도 같은 값이다. 비밀이 아니다.
+- 토큰의 `aud` 는 **앱이 보내는 `SSO_CLIENT_ID`** 다 — 설정값이 아직 개발 단계 ID(`dev-…`)면 `aud` 도 `dev-…` 이고, 정식 서비스 ID 로 바꾸면 그 값이 된다. 레시피는 `aud` 를 `SSO_CLIENT_ID` 와 대조하므로 고칠 것 없다 — `aud` 검사를 `serviceClaimHint` 로 만들지 마라(설정값이 개발 단계 ID 인 앱의 로그인이 깨진다).
 - `claim_portal_sso_key` 가 저장한다. 코드에 적지 않는다(env 로만).
 - (기존 v1 등록의 서비스 ID 잠정값 규칙은 `sso-v1.md` §2.)
 

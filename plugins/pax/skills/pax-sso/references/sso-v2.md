@@ -44,18 +44,24 @@
    pable studio 화면이 "로그인 연동이 등록되지 않은 서비스" 로 멈춘다.
    🚫 **앱을 경로 아래(`https://host/app`·Next `basePath`)에 두지 마라 — 이 레시피는 도메인 루트 전용이다.** pable studio 는 경로 아래 앱의
    돌아갈 주소를 그 경로 아래(`https://host/app/auth/sso/callback`)로 등록하는데, 이 코드는 루트(`{origin}/auth/sso/callback`)로 만든다.
-2. **설정값 3종** — `PORTAL_URL`(pable studio 정본 주소 = 토큰의 iss) · `SSO_CLIENT_ID`(`dev-{번호}`) · `SSO_CLIENT_SECRET`(서버 전용).
+2. **설정값 3종** — `PORTAL_URL`(pable studio 정본 주소 = 토큰의 iss) · `SSO_CLIENT_ID`(`dev-{번호}` — 정식 서비스로 승격되면 정식 서비스 ID) · `SSO_CLIENT_SECRET`(서버 전용).
    `claim_portal_sso_key` 가 배선한다. v1 의 `SSO_SECRET`·`SSO_SERVICE_ID` 는 쓰지 않는다. **새 환경변수를 만들지 마라** —
-   세션 서명 키·토큰 암호화 키는 `SSO_CLIENT_SECRET` 에서 유도한다. 예외는 둘뿐이다: 자동 발송용 키를 받은 앱의 `SSO_SERVER_SECRET`
-   (로그인 비밀값과 다른 값 — `claim_portal_sso_key` 가 함께 저장한다)과 예약 발송을 만드는 앱의 `CRON_SECRET`(무작위 값 — 웹 채팅은 `manage_env generate_secret` 으로 서버가 만들고, 로컬 AI 는 터미널에서 만든다. 직접 지어내지 않는다) — 아래 "자동 발송" 절.
+   세션 서명 키·토큰 암호화 키는 `SSO_CLIENT_SECRET` 에서 유도한다. 예외는 넷뿐이다: 자동 발송용 키를 받은 앱의 `SSO_SERVER_SECRET`
+   (로그인 비밀값과 다른 값 — `claim_portal_sso_key` 가 함께 저장한다)과 예약 발송을 만드는 앱의 `CRON_SECRET`(무작위 값 — 웹 채팅은 `manage_env generate_secret` 으로 서버가 만들고, 로컬 AI 는 터미널에서 만든다. 직접 지어내지 않는다) — 아래 "자동 발송" 절,
+   다른 pable studio 서비스를 부르는 앱의 그 서비스 주소 `<이름>_SERVICE_URL`(비밀 아님 · https — 서비스 ID 는 코드 상수) — `service-connections.md`,
+   그리고 AI 도구 로그인(이 앱의 MCP 서버)을 만드는 앱의 MCP 주소 `MCP_RESOURCE`(비밀 아님 · 등록된 배포 주소 + `/api/mcp` — AI 도구 토큰의 `aud` 와 비교할 값) — `mcp-server.md`.
    예약 발송 표식(`cron_runs`)은 이미 있는 Supabase 설정값(`NEXT_PUBLIC_SUPABASE_URL`·`SUPABASE_SERVICE_ROLE_KEY`)을 쓴다.
 3. 🚫 **쿼리의 `iss` 로 주소를 만들지 마라.** 카드 주소는 누구나 흉내 낼 수 있다 — `iss` 가 설정값과 정확히 같을 때만 `login_hint` 를 쓰고,
    인가·토큰·JWKS 주소는 언제나 `PORTAL_URL`.
 4. 🚫 **client secret·refresh token·접근 토큰을 응답 본문·로그·주소·클라이언트 컴포넌트·`NEXT_PUBLIC_*` 에 싣지 마라.**
    토큰은 암호화 쿠키(브라우저는 풀 수 없다)와 서버 메모리에만 둔다. `lib/sso.ts`·`lib/portal-token.ts` 는 `'use client'` 파일·middleware 에서 import 하지 않는다.
-5. **세션 모양** — `sub` = 이메일(멀티테넌트 참조 문서의 역할 등급·서버 가드·데이터 격리 코드가 이 값으로 돈다), `role`·`tenant_id`·`is_owner_tenant`… 는 pable studio 토큰 그대로.
-   pable studio 의 계정 키(이 서비스 전용 가명)는 `portal_sub` 다 — 이메일과 달리 바뀌지 않으니 새로 만드는 사용자 테이블의 키로 권한다.
-   v2 토큰에는 **`oid` 가 없다** — 멀티테넌트 참조 문서의 관리자 표(`service_tenant_admins.user_oid`)에는 `portal_sub` 를 넣고 그 문서의 **v2 매칭**
+5. **세션 모양** — `sub` = 이메일(멀티테넌트 참조 문서의 역할 등급·서버 가드·데이터 격리 코드가 이 값으로 돈다). 그 밖에는 콜백이 **이름을 정해 둔 claim 만**
+   형식을 확인해 옮긴다 — `role`(viewer·editor·owner 밖이면 viewer) · `tenant_id`·`service_owner_tenant_id`(UUID) · `tenant_name` · `is_owner_tenant`·`borrowing_active`(정확히 `true` 일 때만)
+   · `via`(owner·global·grant) · `network_zone` · `auth_time`. 🚫 **토큰을 통째로 펼쳐 세션에 넣지 마라**(`...payload`·표준 claim 만 빼고 나머지 승계) —
+   pable studio 가 claim 을 더하면 앱이 모르는 값이 세션에 들어오고, PR 보안 게이트도 이 형태를 막는다. 세션에 칸을 더하려면 이 표에 이름과 형식 확인을 함께 적는다.
+   `scopes` 는 세션에 두지 않는다 — 로그인할 때의 사본일 뿐이고, 스코프는 pable studio 가 API 를 부를 때마다 판정한다(`403 scope_mismatch`).
+   pable studio 의 계정 키(이 앱 전용 가명)는 `portal_sub` 다 — 이메일과 달리 바뀌지 않으니 새로 만드는 사용자 테이블의 키로 권한다.
+   세션에는 **`oid` 가 없다**(토큰에는 와도 콜백이 옮기지 않는다) — 멀티테넌트 참조 문서의 관리자 표(`service_tenant_admins.user_oid`)에는 `portal_sub` 를 넣고 그 문서의 **v2 매칭**
    (계정 키 우선 · 이메일은 계정 키가 없는 행만 · 맞으면 바로 백필)을 쓴다. 🚫 **권한을 이메일만으로 맞추지 마라** — 메일 주소가 다른 사람에게
    다시 배정되면 그 사람이 관리자 권한을 물려받는다.
 6. **세션에 Bearer 토큰이 없다** — pable studio API 는 언제나 `getAccessToken()` 으로 부른다(아래 Bearer 절).
@@ -69,18 +75,28 @@
 10. **PAX 미리보기는 실제 로그인을 하지 않는다** — 미리보기는 `DEV_BYPASS_SSO` 로 mock 세션을 띄운다(`getSession` 이 mock 을 돌려준다).
     실제 왕복은 배포(또는 로컬 포트가 등록된 로컬 실행)에서 확인한다. 로컬에서 실제 왕복을 하려면 `.env.development.local` 의 `DEV_BYPASS_SSO` 줄을
     **지우거나 `false` 로** 둔다 — 켜져 있으면 `/auth/sso` 가 pable studio 로 가지 않고 mock 세션을 만든다(production 빌드에선 무시된다).
+    로그인 쿠키는 언제나 secure 라 `http://localhost` 를 안전한 주소로 보는 브라우저(Chrome·Edge·Firefox)에서 시험한다.
+    ⚠️ **가짜 로그인이어도 데이터는 진짜다** — 로컬 실행과, 실제 서버로 띄우는 PAX 미리보기(회사가 켠 경우)는 배포와 같은 Supabase 를 쓴다.
+    mock 사용자(`dev@local`)로 저장·삭제한 것은 운영 DB 에 그대로 남는다(멀티테넌트 앱이면 가짜 회사 id `00000000-…` 밑에). 기본 미리보기는 DB 를 흉내만 내서 저장되지 않는다.
+    권한을 주고받는 쓰기는 규칙 15 가 막는다.
 11. 🚫 **세션의 `network_zone` 으로 행위를 허용·거부하지 마라(판정은 60초 안의 토큰 클레임으로만).** 앱 세션은 1시간 살고 그 안의 값은 로그인할 때의
     판정이다(refresh 로도 새로 판정되지 않는다). 세션 값은 화면 안내에만 쓴다. **기능 단위 사내망 제한(사내에서만 출퇴근 기록 등)은 이 레시피에 없다** —
     요청받으면 만들지 말고 "pable studio 로그인으로는 아직 지원되지 않아요"라고 안내한다(PAX 가 만드는 개발 등록은 사내망 설정이 '판정 결과만 전달'로 고정이라
     '사내망 전용' 서비스 설정도 쓸 수 없다).
 12. **민감한 서버 동작은 `getAccessToken()` 실패를 로그인 안 됨으로 다룬다** — 삭제·권한 변경·외부 발송처럼 되돌리기 어려운 server action·쓰기 라우트는
-    `getSession()` 만 보지 말고 `getAccessToken()` 도 본다(`requireLiveSession()`): `login_required` 면 로그인 안 된 것(401·다시 로그인 안내),
+    `getSession()` 만 보지 말고 `getAccessToken()` 도 본다(`requireLiveSession()` — 권한 변경은 `{ grantsPermission: true }`, 규칙 15): `login_required` 면 로그인 안 된 것(401·다시 로그인 안내),
     `unavailable` 이면 진행하지 않는다(503·잠시 뒤). 앱 세션 쿠키는 pable studio 로그아웃·권한 회수 뒤에도 `SESSION_TTL` 까지 남는다. 예시는 아래 "민감한 서버 동작" 절.
 13. **계정 바꾸기·여러 계정 이야기는 사용자가 꺼낼 때만 한다** — 로그인을 붙일 때 이 기능을 미리 넣거나 제안하지 말고, 계획·완료 보고에 "계정은 하나만 돼요" 같은 안내도 덧붙이지 마라.
     사용자가 찾으면 SKILL.md 의 판정대로 아래 "계정 바꾸기" 절을 쓴다. 🚫 그때도 계정 목록·계정 추가 화면을 앱에 만들거나 세션·토큰 쿠키를 계정마다 따로 두지 마라 — 여러 계정을 동시에 유지하는 레시피는 없다.
 14. **브라우저 저장소·클라이언트 캐시 키에 계정을 넣는다** — 한 브라우저를 여러 계정이 이어 쓸 수 있으므로, 사용자 데이터를 두는 localStorage·sessionStorage·IndexedDB 키와 SWR·React Query 캐시 키에
     `portal_sub` 를 넣는다(`draft:${portalSub}:…` — 서버에서 `session.portal_sub` 를 props 로 내려 준다, 비밀이 아니다). 안 넣으면 앞 계정의 임시 저장·최근 항목이 다음 계정에 보인다.
     이메일을 키로 쓰지 않는다(바뀔 수 있고 주소가 저장소에 그대로 남는다). 컬러 모드처럼 계정과 무관한 화면 설정은 대상이 아니다. 코드에만 적용하고 사용자에게 따로 말하지 않는다.
+15. **권한을 주고받는 쓰기는 가짜 로그인이면 거절한다** — 관리자 등록·임명·회수·역할 변경처럼 누가 무엇을 할 수 있는지 바꾸는 쓰기는
+    **어디서 실행되든**(server action·쓰기 라우트, 서버 컴포넌트를 그리는 중의 자동 등록 포함) `requireLiveSession({ grantsPermission: true })` 를 먼저 통과해야 한다.
+    가짜 로그인(DEV_BYPASS)이면 `dev_bypass` 로 거절된다 — 막지 않으면 로컬 실행·실제 서버 미리보기의 `dev@local` 이 운영 DB 에 관리자로 저장된다.
+    🚫 **"먼저 들어온 사람을 관리자로" 만들지 마라** — pable studio 는 공유받은 회사 사용자·(전체 공개 앱이면) 다른 회사 사람까지 들여보낸다.
+    운영 관리자는 `is_owner_tenant === true && role === 'owner'`(아래 `isServiceAdmin`)로 판정하고, 사용 회사 안의 관리자는 멀티테넌트 참조 문서의 임명 절차로 만든다.
+    화면은 "실제로 로그인한 배포 주소에서 해 주세요"로 안내한다. 일반 데이터의 저장·삭제는 막지 않는다(규칙 10 의 안내만).
 
 ### `lib/sso.ts` — 공용 모듈
 
@@ -97,7 +113,7 @@ import { createRemoteJWKSet, EncryptJWT, jwtDecrypt, jwtVerify, SignJWT, type JW
 // 🚫 하드코딩 폴백(`?? 'https://…'`) 금지 — 값이 없으면 /login 안내로 degrade 한다.
 // PORTAL_URL 은 pable studio 정본 주소(토큰의 iss 와 같은 값)여야 한다. https 만, 로컬 pable studio 만 http.
 export const PORTAL_ORIGIN = toPortalOrigin(process.env.PORTAL_URL)
-// ← pable studio 가 준 client_id(`dev-{등록 번호}`) — claim_portal_sso_key 가 SSO_CLIENT_ID 로 배선한다. 지어내지 마라.
+// ← pable studio 가 준 client_id(`dev-{등록 번호}` · 정식 서비스로 승격되면 정식 서비스 ID) — claim_portal_sso_key 가 SSO_CLIENT_ID 로 배선한다. 지어내지 마라.
 export const CLIENT_ID = process.env.SSO_CLIENT_ID ?? ''
 export const COOKIE_NAME = 'my_service_sso' // ← 서비스별 고유 (임의 값)
 export const TOKEN_COOKIE = `${COOKIE_NAME}_tk` // 접근·refresh 토큰 — 암호화해 둔다(서버만 푼다)
@@ -111,8 +127,9 @@ export const THEME_COOKIE = `${COOKIE_NAME}_theme`
 export const SESSION_TTL = 3600 // 앱 세션(초) — 1시간 이내 권장. 길수록 pable studio 로그아웃·권한 회수가 이 세션에 늦게 닿는다(민감 동작은 규칙 12)
 export const BORROWING_TTL = 600 // 공유받은(borrowing) 세션 — 잔존 윈도우 단축
 
+// 언제나 secure — https 로만 실린다. 로컬 http://localhost 는 Chrome·Edge·Firefox 가 안전한 주소로 보아 그대로 저장한다(규칙 10)
 export function cookieOptions(maxAge: number, path = '/') {
-  return { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path, maxAge }
+  return { httpOnly: true, secure: true, sameSite: 'lax' as const, path, maxAge }
 }
 
 /** 카드의 `theme` 쿼리 — 아는 값만(모르는 값·없음은 null → 쿠키를 건드리지 않는다) */
@@ -182,11 +199,11 @@ export interface SSOPayload {
   is_owner_tenant?: boolean
   borrowing_active?: boolean
   via?: 'owner' | 'global' | 'grant' // 감사 전용 (권한 게이트 금지)
-  scopes?: string[]
   portal_origin?: string // = PORTAL_ORIGIN
   network_zone?: string // 로그인할 때의 사내망 판정 — 화면 안내 전용. 행위 허용·거부에 쓰지 마라(규칙 11)
   auth_time?: number
-  // oid 는 없다 — v2 토큰에 Entra oid 가 없다. 사람을 가리키는 키는 portal_sub(멀티테넌트 참조 문서의 v2 매칭)
+  // 이 밖의 claim(oid·scopes·groups…)은 세션에 없다 — 토큰에 와도 콜백이 옮기지 않는다(규칙 5).
+  // 사람을 가리키는 키는 portal_sub(멀티테넌트 참조 문서의 v2 매칭). 스코프는 pable studio 가 API 를 부를 때마다 판정한다
 }
 // 세션에 Bearer 토큰이 없다 — pable studio API 는 lib/portal-token.ts 의 getAccessToken() 으로 부른다.
 export type Session = SSOPayload
@@ -349,7 +366,7 @@ function buildDevMockSession(): Session {
   const T_USER = '00000000-0000-0000-0000-000000000002'
   const base = {
     sub: 'dev@local', email: 'dev@local', portal_sub: 'dev-local', name: '개발자', service: CLIENT_ID || 'my-service',
-    scopes: [] as string[], auth_time: Math.floor(Date.now() / 1000), // oid 없음 — 실제 v2 토큰과 같게(관리자 매칭이 portal_sub 경로로 시험된다)
+    auth_time: Math.floor(Date.now() / 1000), // oid·scopes 없음 — 콜백이 만드는 실제 세션과 같게(관리자 매칭이 portal_sub 경로로 시험된다)
   }
   switch (s) {
     case 'super_admin_cross': return { ...base, role: 'owner', tenant_id: T_USER, tenant_name: 'B회사', service_owner_tenant_id: T_OWNER, is_owner_tenant: true, borrowing_active: true, via: 'grant' }
@@ -366,7 +383,7 @@ function buildDevMockSession(): Session {
 ```ts
 import { randomBytes } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
-import { cardTheme, CLIENT_ID, cookieOptions, HINT_COOKIE, isConfigured, PORTAL_ORIGIN, pkceChallenge, readHintCookie, readTokens, seal, THEME_COOKIE, TX_COOKIE, TX_PATH } from '@/lib/sso'
+import { cardTheme, CLIENT_ID, cookieOptions, HINT_COOKIE, isConfigured, isDevBypass, PORTAL_ORIGIN, pkceChallenge, readHintCookie, readTokens, seal, THEME_COOKIE, TX_COOKIE, TX_PATH } from '@/lib/sso'
 
 /**
  * 로그인 시작 — pable studio 카드가 `/auth/sso?iss={pable studio}&login_hint={계정}&theme={컬러 모드}` 로 연다.
@@ -374,6 +391,8 @@ import { cardTheme, CLIENT_ID, cookieOptions, HINT_COOKIE, isConfigured, PORTAL_
  * 브라우저를 pable studio 인가 화면으로 보낸다(로그인돼 있으면 화면 없이 돌아온다).
  */
 export async function GET(req: NextRequest) {
+  // DEV_BYPASS: pable studio 로 가지 않는다 — getSession 이 mock 세션을 돌려준다(규칙 10). production 에선 무시된다
+  if (isDevBypass()) return NextResponse.redirect(new URL('/', req.url))
   // 설정이 없으면 죽은 주소 대신 자체 안내 페이지로 degrade
   if (!isConfigured() || !PORTAL_ORIGIN) return NextResponse.redirect(new URL('/login?error=config', req.url))
 
@@ -458,8 +477,16 @@ function normalizeRole(raw: unknown): 'viewer' | 'editor' | 'owner' {
     : 'viewer'
 }
 
-// 표준 claim·pable studio 계정 키(sub)는 승계하지 않는다 — 나머지(tenant_id·scopes·is_owner_tenant…)는 spread 로 승계.
-const STANDARD_JWT_CLAIMS = ['iat', 'exp', 'nbf', 'iss', 'aud', 'jti', 'sub']
+// 세션에 옮기는 claim 은 아래 GET 에서 이름을 정해 하나씩 확인한다(규칙 5) — 토큰을 통째로 펼치지 마라.
+// pable studio 가 claim 을 더해도(oid·groups…) 세션에 들어오지 않고, 형식이 다른 값은 버린다. scopes 는 세션에 두지 않는다.
+const VIA_VALUES = ['owner', 'global', 'grant'] as const
+const NETWORK_ZONES = ['office', 'external', 'unknown', 'unconfigured'] as const
+function oneOf<T extends string>(v: unknown, allowed: readonly T[]): T | undefined {
+  return typeof v === 'string' && (allowed as readonly string[]).includes(v) ? (v as T) : undefined
+}
+function finiteNumber(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined
+}
 
 /** /login 이 보여 줄 고정 코드 — app/login/page.tsx 의 MESSAGES 와 같은 집합 */
 type LoginError = 'cancelled' | 'denied' | 'network' | 'unavailable' | 'expired' | 'config' | 'failed'
@@ -549,22 +576,34 @@ export async function GET(req: NextRequest) {
   const allowed = getAllowedTenantIds()
   if (allowed && !allowed.has(tenantId)) return fail('denied')
 
-  // 공유받은 회사(via=grant, 운영자 아님)는 borrowing_active 여야 한다 + TTL 분기
-  if (payload.via === 'grant' && payload.is_owner_tenant !== true && payload.borrowing_active !== true) return fail('denied')
-  const ttl = payload.borrowing_active === true ? BORROWING_TTL : SESSION_TTL
+  // 권한에 쓰는 값은 정확히 true 일 때만 true("true" 문자열·1 은 false). 아래 판정과 세션이 같은 값을 쓴다
+  const isOwnerTenant = payload.is_owner_tenant === true
+  const borrowingActive = payload.borrowing_active === true
+  const via = oneOf(payload.via, VIA_VALUES)
 
-  // 앱 세션 — 표준 claim 만 제거, 나머지 승계, 신뢰 claim 은 뒤에서 재명시(변조 방어).
+  // 운영 회사(is_owner_tenant)·전체 공개(via=global)가 아니면 공유가 살아 있어야(borrowing_active) 들인다 — via 가 모르는 값이어도 막힌다 + TTL 분기
+  if (!isOwnerTenant && !borrowingActive && via !== 'global') return fail('denied')
+  const ttl = borrowingActive ? BORROWING_TTL : SESSION_TTL
+
+  // 앱 세션 — 이 표에 적은 claim 만 형식을 확인해 옮긴다(허용 목록). 그 밖의 claim(oid·scopes·groups…)은 버린다.
   // sub 는 이메일로 두고(앱 코드가 쓰는 사용자 키), pable studio 계정 키(이 서비스 전용 가명)는 portal_sub 로 둔다.
-  const userClaims = Object.fromEntries(Object.entries(payload).filter(([k]) => !STANDARD_JWT_CLAIMS.includes(k)))
+  // 값이 undefined 인 칸은 세션에 실리지 않는다.
   const session = await signSession(
     {
-      ...userClaims,
       sub: email,
       email,
       portal_sub: payload.sub,
       name: typeof payload.name === 'string' ? payload.name : '',
       service: CLIENT_ID,
       role: normalizeRole(payload.role), // 화이트리스트 외 값은 viewer 강등(fail-closed)
+      tenant_id: tenantId, // 위에서 UUID 로 확인했다
+      tenant_name: typeof payload.tenant_name === 'string' ? payload.tenant_name : null, // 표시 전용
+      service_owner_tenant_id: isUuid(payload.service_owner_tenant_id) ? payload.service_owner_tenant_id : null,
+      is_owner_tenant: isOwnerTenant,
+      borrowing_active: borrowingActive,
+      via, // owner·global·grant 만 — 감사 전용
+      network_zone: oneOf(payload.network_zone, NETWORK_ZONES), // 화면 안내 전용(규칙 11)
+      auth_time: finiteNumber(payload.auth_time),
       portal_origin: PORTAL_ORIGIN,
     },
     ttl,
@@ -675,16 +714,19 @@ export async function getAccessToken(): Promise<AccessToken> {
 /**
  * 민감한 server action·쓰기 라우트 앞에서 부른다(규칙 12) — 앱 세션만 보지 않고 pable studio 로그인이 아직 살아 있는지 본다.
  * sso_required = 로그인 안 됨(다시 로그인 안내) · unavailable = 확인하지 못함(잠시 뒤 다시). 둘 다 진행하지 않는다.
+ * grantsPermission: 권한을 주고받는 쓰기(첫 관리자 등록·임명·회수·역할 변경 — 규칙 15)면 true —
+ * 가짜 로그인(DEV_BYPASS)을 dev_bypass 로 거절한다. 가짜 로그인으로 띄운 앱도(로컬 실행 등) 배포와 같은 DB 를 쓸 수 있어, 막지 않으면 dev@local 이 운영 관리자로 저장된다.
  */
-export async function requireLiveSession(): Promise<
-  { ok: true; session: Session } | { ok: false; error: 'sso_required' | 'unavailable' }
+export async function requireLiveSession(opts: { grantsPermission?: boolean } = {}): Promise<
+  { ok: true; session: Session } | { ok: false; error: 'sso_required' | 'unavailable' | 'dev_bypass' }
 > {
   const session = await getSession()
   if (!session) return { ok: false, error: 'sso_required' }
   const access = await getAccessToken()
-  if (!access.ok && access.reason !== 'dev_bypass') {
-    return { ok: false, error: access.reason === 'login_required' ? 'sso_required' : 'unavailable' }
+  if (!access.ok && access.reason === 'dev_bypass') {
+    return opts.grantsPermission ? { ok: false, error: 'dev_bypass' } : { ok: true, session }
   }
+  if (!access.ok) return { ok: false, error: access.reason === 'login_required' ? 'sso_required' : 'unavailable' }
   return { ok: true, session }
 }
 ```
@@ -889,7 +931,7 @@ export function AccountWatcher() {
 
 동작과 지킬 것:
 
-- **고르면** 콜백이 세션을 그 계정으로 바꾸고 이전 계정의 로그인 유지를 폐기한 뒤 `/` 로 보낸다. 고른 계정은 이 브라우저·이 서비스에 기억돼 로그아웃 뒤 [pable studio로 로그인]도 그 계정으로 화면 없이 들어온다. pable studio 의 활성 계정은 바뀌지 않는다.
+- **고르면** 콜백이 세션을 그 계정으로 바꾸고 이전 계정의 로그인 유지를 폐기한 뒤 `/` 로 보낸다. 고른 계정은 이 브라우저·이 앱에 기억돼 로그아웃 뒤 [pable studio로 로그인]도 그 계정으로 화면 없이 들어온다. pable studio 의 활성 계정은 바뀌지 않는다.
 - **고르는 화면에 없는 계정**은 그 화면의 [다른 계정 추가]로 붙인다. 앱이 할 일은 없다.
 - 🚫 `setInterval` 로 주기적으로 묻지 마라 — 열어 둔 탭마다 서버를 계속 부르게 된다.
 - **창으로 못 막는 것** — 자동 저장·주기 동기화처럼 탭이 뒤에 있는 동안 나가는 쓰기. 그런 기능이 있으면 요청에 화면을 그린 계정(`portal_sub`)을 함께 보내고, 서버가 `session.portal_sub` 와 다르면 412 로 거절해 화면이 새로고침을 안내하게 한다.
@@ -955,7 +997,7 @@ export async function GET() {
 - 토큰 `tenant_id` 가 **등록 회사**여야 Bearer 가 통과한다 — 다른 회사 계정(운영자 직권 진입 포함)으로 로그인한 세션은 사내 데이터를 부르지 못한다.
 - `getAccessToken()` 이 로그인 직후에는 되다가 1분쯤 뒤부터 `login_required` 면 **로그인 유지(refresh)가 발급되지 않은 것**이다 —
   **먼저 사용자에게 pable studio 에서 로그아웃했다가 다시 로그인해 보게 한다**(오래전에 로그인한 pable studio 세션·Teams 안에서 시작한 로그인은
-  로그인 유지를 받지 못한다). 그래도 같으면 pable studio 쪽 설정(운영자 스위치)이 꺼져 있거나 '사내망 전용' 서비스다 — 코드 문제가 아니니 pable studio 관리자에게 확인을 요청한다.
+  로그인 유지를 받지 못한다). 그래도 같으면 pable studio 쪽 설정(운영자 스위치)이 꺼져 있거나 '사내망 전용' 앱이다 — 코드 문제가 아니니 pable studio 관리자에게 확인을 요청한다.
 - 클라이언트 화면이 401 을 받을 때마다 자동으로 `/auth/sso` 로 보내지 마라(반복 이동이 된다) — "다시 로그인" 링크를 보여 준다.
 
 ## 민감한 서버 동작 (규칙 12)
@@ -963,6 +1005,7 @@ export async function GET() {
 앱 세션 쿠키는 pable studio 로그아웃·권한 회수 뒤에도 `SESSION_TTL` 까지 남는다. 삭제·권한 변경·외부 발송처럼 되돌리기 어려운 동작은
 `getSession()` 대신 `lib/portal-token.ts` 의 **`requireLiveSession()`** 으로 연다 — pable studio 로그인이 아직 살아 있는지 한 번 더 본다
 (접근 토큰이 60초 안이면 pable studio 를 부르지 않고, 지났으면 refresh 가 확인한다). 읽기 페이지는 지금처럼 `getSession()` 이면 된다.
+권한 변경은 `requireLiveSession({ grantsPermission: true })` 로 연다(규칙 15 — 가짜 로그인을 거절한다).
 
 ```ts
 // app/items/actions.ts (예) — 삭제처럼 되돌리기 어려운 server action
@@ -979,15 +1022,33 @@ export async function deleteItem(id: string) {
 }
 ```
 
+```ts
+// app/admin/actions.ts (예) — 관리자 임명처럼 누가 무엇을 할 수 있는지 바꾸는 server action (규칙 15)
+'use server'
+import { requireLiveSession } from '@/lib/portal-token'
+
+export async function appointAdmin(rawEmail: string) {
+  const live = await requireLiveSession({ grantsPermission: true })
+  if (!live.ok) return { error: live.error } // dev_bypass 면 "실제로 로그인한 배포 주소에서 해 주세요"
+  if (live.session.role !== 'owner') return { error: 'forbidden' as const } // 운영 회사만 임명하게 하려면 is_owner_tenant === true 도 본다
+  const email = rawEmail.trim().toLowerCase() // 매칭은 세션 sub(이메일)과 정확히 같아야 한다
+  if (!email.includes('@')) return { error: 'invalid' as const }
+  // ← 앱의 DB 클라이언트로 저장 + 감사 기록(멀티테넌트 참조 문서 "사용 회사 내부 관리자 지정"). 회사는 언제나 세션의 것 —
+  //   전체 공개 서비스면 다른 회사 관리자도 owner 로 들어온다:
+  //   await db.from('service_tenant_admins').insert({ tenant_id: live.session.tenant_id, user_email: email, granted_by: live.session.sub })
+  return { ok: true as const }
+}
+```
+
 > 로그인 유지(refresh)가 발급되지 않는 환경이면 로그인 1분쯤 뒤부터 이 검사가 `sso_required` 를 낸다 — 아래 체크리스트의 로그인 유지 스위치를 먼저 확인한다.
 
 ## 자동 발송 — 서버 토큰으로 시스템 메일 (로그인한 사람 없이)
 
-**자동 발송용 키를 받은 앱만** 만든다(`get_portal_registration` 의 `serverKey` 가 `'issued'` 이고 `claim_portal_sso_key` 가 `SSO_SERVER_SECRET` 을 저장한 뒤 — SKILL.md "자동 발송용 키" 절).
+**자동 발송용 키를 받은 앱만** 만든다(`get_portal_registration` 의 `serverKey` 가 `'issued'` 이고 `claim_portal_sso_key` 가 `SSO_SERVER_SECRET` 을 저장한 뒤 — 정식 서비스로 승격된 등록(`'service_managed'`)은 `serverSecretState` 가 `'present'` 이거나 관리자에게 받은 값을 설정값에 넣은 뒤. SKILL.md "자동 발송용 키" 절).
 앱 서버가 자동 발송용 키로 **서버 토큰**(5분)을 받아 `send-as` 로 시스템 메일을 보낸다. 서버 토큰으로 부를 수 있는 것은 **시스템 메일뿐**이다 —
 조직도·일정 같은 다른 pable studio API 는 지금처럼 로그인한 사람의 `getAccessToken()` 으로만 부른다.
 
-- **자동 발송용 키(`SSO_SERVER_SECRET`)는 로그인 비밀값(`SSO_CLIENT_SECRET`)과 다른 값이다** — 섞어 쓰지 마라. `client_id` 는 로그인과 같은 `SSO_CLIENT_ID`(`dev-…`)다.
+- **자동 발송용 키(`SSO_SERVER_SECRET`)는 로그인 비밀값(`SSO_CLIENT_SECRET`)과 다른 값이다** — 섞어 쓰지 마라. `client_id` 는 로그인과 같은 `SSO_CLIENT_ID`(승격 전 `dev-…` · 승격되면 정식 서비스 ID — 개발 단계 ID 로도 받는다)다.
 - 서버 토큰은 **등록한 회사** 것이다 — 다른 회사 사용자에게 보내는 예약 메일은 만들 수 없다. 보내는 주소는 그 회사의 시스템 발신 계정이고, 회사가 등록하지 않았으면
   운영회사 주소로 대신 나간다(응답 `mailSource: "operator"` — 이때 `fromName` 은 운영회사 이름으로 바뀐다). 받는 사람 도메인도 회사 허용 도메인 안이어야 한다(`portal-api.md` send-as 절).
 - `sendSystemMail` 의 받는 사람·제목·내용은 **앱이 정한다**(직원·담당자 목록, 앱의 메일 틀). 🚫 요청 본문의 `to`·`subject`·`body` 를 그대로 넘기지 마라.
@@ -997,6 +1058,8 @@ export async function deleteItem(id: string) {
   - 로그인하지 않은 사람이 발송을 일으키는 기능(공개 문의 폼 등)은 되도록 만들지 않는다. 꼭 필요하면: 받는 사람은 담당자로 고정, 방문자가 쓴 글은 **`contentType: 'Text'` 로만**
     (HTML 금지 — 회사 발신 계정에서 온 피싱 메일이 된다)·길이 제한, 횟수 제한은 **앱 DB 에** 기록해 센다(서버 메모리는 인스턴스마다 따로라 막지 못한다).
   - `contentType: 'HTML'` 은 앱이 정한 메일 틀에만 쓴다.
+  - **본문 이미지**(차트·QR 등 앱이 만든 이미지)는 `sendSystemMail` 의 `images` 로 넣고 본문에 `<img src="cid:{contentId}" alt="…">` 로 쓴다 —
+    PNG·JPEG·GIF · 10개 · 합 2.5MB · 메일 전체 3.75MB. 규칙·오류는 `portal-api.md` "메일 본문에 이미지 넣기". 본문에 `data:` 이미지 주소를 직접 넣지 않는다.
 - **PAX 미리보기에서도 실제로 메일이 나간다** — 미리보기는 가짜 로그인으로 돌지만 자동 발송용 키는 진짜다. 시험할 때는 받는 사람을 사용자 본인으로 두고, 사용자에게 이 점을 알린다.
 - 비밀값·토큰은 로그·응답·클라이언트에 싣지 않는다(규칙 4). 아래 파일들은 `'use client'`·`proxy.ts`·`middleware.ts` 에서 import 하지 않는다.
 
@@ -1012,7 +1075,7 @@ export async function deleteItem(id: string) {
 
 // 🚫 하드코딩 폴백(`?? 'https://…'`) 금지. https 만, 로컬 pable studio 만 http
 const PORTAL_ORIGIN = toPortalOrigin(process.env.PORTAL_URL)
-const CLIENT_ID = process.env.SSO_CLIENT_ID ?? '' // 로그인과 같은 client_id(`dev-…`) — claim_portal_sso_key 가 배선한다
+const CLIENT_ID = process.env.SSO_CLIENT_ID ?? '' // 로그인과 같은 client_id(`dev-…` · 승격되면 정식 서비스 ID) — claim_portal_sso_key 가 배선한다
 
 function toPortalOrigin(raw: string | undefined): string | null {
   if (!raw) return null
@@ -1117,7 +1180,7 @@ const FROM_NAME = '알림' // ← 앱 이름 등 앱이 정한 상수
 export type SystemMailResult =
   | { ok: true }
   // admin_required: 키·발신 설정 문제(키 없음·회수, 발신 계정 도메인 회수, 전역 발신 메일 중단) — 다시 해도 같다. message 는 화면에 그대로 보여도 되는 문구
-  // rejected: 호출 설정 오류(허용 도메인 밖 받는 사람 등) — 서버 로그에만 남긴다
+  // rejected: 호출 설정 오류(허용 도메인 밖 받는 사람 · 본문 이미지 오류 400 · 크기 초과 413 등) — 다시 보내도 같다. 서버 로그에만 남긴다
   // retry_later: 확실히 보내지 않았다 — 나중에 다시 보내도 된다
   // unknown: 보냈는지 모른다(응답 시간 초과·pable studio 502) — 다시 보내면 두 번 갈 수 있다(서버 로그를 보고 사람이 판단)
   | { ok: false; reason: 'admin_required' | 'rejected' | 'retry_later' | 'unknown'; message?: string }
@@ -1129,6 +1192,9 @@ export async function sendSystemMail(mail: {
   subject: string
   body: string
   contentType?: 'Text' | 'HTML' // HTML 은 앱이 정한 메일 틀에만
+  // 본문 이미지(HTML 메일만) — 본문에 <img src="cid:{contentId}" alt="…"> 로 쓴다. PNG·JPEG·GIF 만, contentBytes 는 순수 base64(buffer.toString('base64')),
+  // 10개 · 합 2.5MB · 메일 전체 3.75MB. cid 와 contentId 는 대소문자까지 같게, 본문에서 안 쓰는 이미지는 넣지 않는다(pable studio 가 거부한다)
+  images?: { contentId: string; contentBytes: string; name?: string }[]
 }): Promise<SystemMailResult> {
   let tokenRetried = false
   let waited = false
@@ -1154,6 +1220,8 @@ export async function sendSystemMail(mail: {
           contentType: mail.contentType ?? 'Text',
           to: mail.to,
           fromName: FROM_NAME,
+          // 본문 이미지 — 있을 때만(CID 인라인 첨부. 일반 첨부는 pable studio 가 받지 않는다)
+          ...(mail.images?.length ? { attachments: mail.images.map((i) => ({ ...i, isInline: true })) } : {}),
         }),
         cache: 'no-store',
         redirect: 'error',
@@ -1192,9 +1260,10 @@ export async function sendSystemMail(mail: {
       console.warn(`[mail] 시스템 메일 거절 — HTTP ${res.status}${code}`)
       return { ok: false, reason: 'admin_required', message: typeof body.message === 'string' ? body.message : undefined }
     }
-    // 400 의 error 문구엔 받는 사람 주소가 들어 있다 — 상태와 막힌 도메인만 남긴다
+    // 400 의 error 문구엔 받는 사람 주소가 들어 있다 — 상태·code(본문 이미지 오류·413 크기 초과)·막힌 도메인만 남긴다
     const blocked = Array.isArray(body.blocked) ? body.blocked.map((a) => String(a).split('@').pop()).join(',') : ''
-    console.warn(`[mail] 시스템 메일 거절 — HTTP ${res.status}${res.status === 403 ? ` ${String(body.error ?? '')}` : ''}${blocked ? ` 막힌 도메인: ${blocked}` : ''}`.slice(0, 300))
+    const errCode = typeof body.code === 'string' ? ` ${body.code}` : ''
+    console.warn(`[mail] 시스템 메일 거절 — HTTP ${res.status}${errCode}${res.status === 403 ? ` ${String(body.error ?? '')}` : ''}${blocked ? ` 막힌 도메인: ${blocked}` : ''}`.slice(0, 300))
     return { ok: false, reason: 'rejected' }
   }
   return { ok: false, reason: 'retry_later' }
@@ -1323,22 +1392,26 @@ export async function GET(req: Request) {
 - [ ] **로그인 유지(refresh) 스위치** — pable studio 운영자 설정의 SSO v2 **'로그인 유지' 전역 스위치가 켜져 있다.**
       꺼져 있으면 로그인 1분쯤 뒤부터 `getAccessToken()` 이 `login_required` 다 — ① pable studio API(Bearer) 호출이 멈추고(데이터 API `sso_required`)
       ② `requireLiveSession()` 으로 연 민감한 동작(삭제·권한 변경·외부 발송 — 규칙 12)이 누를 때마다 다시 로그인을 요구한다. 둘 다 없는 앱(읽기 화면만)은 영향이 없다.
-      '사내망 전용' 서비스는 스위치와 무관하게 로그인 유지가 없다. 코드로 고칠 수 없다 — 사용자에게 pable studio 관리자 확인을 요청한다
+      '사내망 전용' 앱은 스위치와 무관하게 로그인 유지가 없다. 코드로 고칠 수 없다 — 사용자에게 pable studio 관리자 확인을 요청한다
 - [ ] 사내 데이터를 부르면 필요한 스코프가 승인됐다(승인 스코프 0개면 본인 조회도 401)
 - [ ] 로컬에서 실제 로그인을 시험하면 등록의 로컬 포트가 띄운 포트와 같고, `DEV_BYPASS_SSO` 가 꺼져 있다
 - [ ] `/login` 이 세션 없이 열린다(공개 페이지) · 로그아웃 링크가 `<a href="/auth/logout">` 이다
 - [ ] 브라우저 저장소·클라이언트 캐시에 사용자 데이터를 두면 키에 `portal_sub` 가 들어 있다(규칙 14)
-- [ ] (자동 발송) `get_portal_registration` 의 `serverKey` 가 `'issued'` 이고 `claim_portal_sso_key` 가 `SSO_SERVER_SECRET` 을 저장했다 → 재배포. 받는 사람은 앱이 정한 목록이다
+- [ ] 세션은 콜백이 이름을 정한 claim 만 담는다 — 토큰을 펼쳐 넣지 않았다(`...payload`), 세션에 칸을 더했으면 형식 확인도 함께 적었다(규칙 5)
+- [ ] 권한을 주고받는 쓰기(첫 관리자 등록·임명·회수·역할 변경)는 `requireLiveSession({ grantsPermission: true })` 로 연다(규칙 15)
+- [ ] (자동 발송) `get_portal_registration` 의 `serverKey` 가 `'issued'` 이고 `claim_portal_sso_key` 가 `SSO_SERVER_SECRET` 을 저장했다(승격된 등록 `'service_managed'` 는 `serverSecretState` 가 `'present'`) → 재배포. 받는 사람은 앱이 정한 목록이다
 - [ ] (자동 발송) 받는 사람·제목·내용을 앱이 정한다 — 로그인한 사용자가 보내는 메일은 본인 명의 발송(`/api/graph/mail/send`)이다 · 미리보기에서도 실제로 나간다고 사용자에게 알렸다
+- [ ] (본문 이미지) 본문의 `cid:` 값과 `images`(본인 명의 발송은 `attachments`)의 `contentId` 가 대소문자까지 짝이 맞고, PNG·JPEG·GIF 에 `alt` 가 있다 · 받은 메일에서 이미지가 보이는 것을 확인했다
 - [ ] (예약 발송) `CRON_SECRET` 이 있고 예약 주소는 그 값이 맞을 때만 보낸다(없으면 503) · 묶음마다 표식(`cron_runs`, 서버 전용 + 중복 금지)을 남긴다 · 로그인 가드·`trailingSlash` 가 `/api/cron/` 을 막지 않는다 · 일정이 UTC 기준이다
+- [ ] (AI 도구 로그인) `mcp-server.md` 의 체크리스트 — `MCP_RESOURCE` 를 넣고 재배포했다 · `/api/mcp`·`/.well-known/oauth-protected-resource` 가 로그인 가드 밖이다 · 이 레시피의 `verifyAccessToken`(`typ: 'JWT'`)은 바꾸지 않았다
 
 ## 오류 안내 (`/login?error=`)
 
 | 코드 | 상황 | 처리 |
 |---|---|---|
 | `cancelled` | pable studio 계정 고르기에서 취소 | 다시 로그인 버튼 |
-| `denied` | 이 서비스를 쓸 권한 없음 · 허용 회사 밖(`ALLOWED_TENANT_IDS`) · 공유 회수 | pable studio 관리자 문의 안내 |
-| `network` | 사내망 전용 서비스를 사내망 밖에서 | 사내망 연결 뒤 다시 |
+| `denied` | 이 앱을 쓸 권한 없음 · 허용 회사 밖(`ALLOWED_TENANT_IDS`) · 공유 회수 | pable studio 관리자 문의 안내 |
+| `network` | 사내망 전용 앱을 사내망 밖에서 | 사내망 연결 뒤 다시 |
 | `unavailable` | pable studio 일시 오류(503 · 사내망 확인 실패) | 잠시 뒤 다시 |
 | `expired` | state 불일치(10분 지남·다른 탭에서 새로 시작) · code 가 이미 쓰였거나 만료 | 다시 로그인(같은 code 로 다시 교환하지 않는다) |
 | `config` | `PORTAL_URL`·`SSO_CLIENT_ID`·`SSO_CLIENT_SECRET` 누락, 또는 client 인증 실패(401) | 설정값·재배포 확인 — 서버 로그 `[sso] 클라이언트 인증 실패` |
@@ -1348,21 +1421,25 @@ export async function GET(req: Request) {
 
 | 증상 | 1순위 원인 | 확인·조치 |
 |---|---|---|
-| 사용자가 "[로그인]을 누르면 원하지 않는 계정으로 들어온다"고 한다 | 정상 — 힌트가 없으면 pable studio 가 이 서비스에 기억한 계정, 그것도 없으면 활성 계정으로 발급한다 | 계정을 바꾸고 싶어 하면 위 "계정 바꾸기" 절 |
+| 사용자가 "[로그인]을 누르면 원하지 않는 계정으로 들어온다"고 한다 | 정상 — 힌트가 없으면 pable studio 가 이 앱에 기억한 계정, 그것도 없으면 활성 계정으로 발급한다 | 계정을 바꾸고 싶어 하면 위 "계정 바꾸기" 절 |
 | pable studio 화면에 "로그인 연동이 등록되지 않은 서비스예요" | 지금 연 주소(origin)가 등록의 배포 URL·개발 URL·로컬 포트와 다르다, 또는 경로가 `/auth/sso/callback` 이 아니다 | 배포 URL 로 열었는지 확인. 로컬은 pable studio 등록에 **로컬 포트**가 같은 번호로 있어야 한다(PAX 가 비어 있으면 3000 으로 채운다 — 다른 포트면 pable studio 등록 수정에서 바꾼다) |
-| 로컬에서 로그인하면 `/login?error=expired` | 시작 주소와 돌아온 주소의 호스트가 달라 진행 쿠키가 콜백에 실리지 않았다(`127.0.0.1` ↔ `localhost` — 레시피 시작 라우트가 루프백 IP 를 localhost 로 먼저 옮긴다) | `http://localhost:{포트}` 로 연다. 시작 라우트의 `isLoopbackIp` 분기를 지우지 않았는지 확인 |
+| 정식 서비스로 승격(공개 승인)된 뒤 로그인이 안 된다 · pable studio 화면에 "로그인 연동이 등록되지 않은 서비스예요" | **client_id 문제가 아니다** — pable studio 는 승격 뒤에도 옛 `dev-…` 를 계속 받는다. 원인은 셋 중 하나다: ① 승인 직후 정식 서비스는 꺼진 채 만들어진다(관리자가 켜기 전까지 막힌다 — 승격 때 로그인 연동이 옮겨지지 않은 경우도 같은 화면) ② 연 주소가 정식 서비스의 배포 주소가 아니다 — 승격 뒤 돌아갈 주소는 서비스의 배포 주소(https)와 그 서비스에 남은 로컬 포트뿐이라 개발 URL 로는 안 된다 ③ 앱 주소를 나중에 바꿨는데(회사 도메인 연결 등) 정식 서비스의 배포 주소는 옛 주소다 | `SSO_CLIENT_ID` 를 바꾸거나 되돌리지 않는다(두 값이 같은 이유로 막혀 고쳐지지 않는다). `get_portal_registration` 의 `approvedServiceId` 로 승격을 확인하고, ②면 배포 주소로 연다. ①·③은 PAX 가 고칠 수 없다 — pable studio 관리자에게 서비스 켜기·로그인 연동 확인(서비스 ⋯ 메뉴 › SSO 설정 › 로그인 연동)·배포 주소 수정을 요청하도록 안내한다(승인된 서비스의 주소는 관리자만 바꾼다) |
+| 로컬에서 로그인하면 `/login?error=expired` | 시작 주소와 돌아온 주소의 호스트가 달라 진행 쿠키가 콜백에 실리지 않았다(`127.0.0.1` ↔ `localhost` — 레시피 시작 라우트가 루프백 IP 를 localhost 로 먼저 옮긴다) · 또는 로그인 쿠키(언제나 secure)를 `http://localhost` 에서 받지 않는 브라우저(Safari 등)로 열었다 | `http://localhost:{포트}` 를 Chrome·Edge·Firefox 로 연다. 시작 라우트의 `isLoopbackIp` 분기를 지우지 않았는지 확인 |
+| 배포 앱에서 첫 사용자가 관리자가 되지 못한다 · 모르는 `dev@local` 이 관리자로 있다 | 로컬 실행·실제 서버 미리보기의 가짜 로그인이 권한 쓰기를 거치지 않고 운영 DB 에 관리자로 저장됐다 | 관리자 표에서 `dev@local` 행을 지우고, 그 쓰기를 `requireLiveSession({ grantsPermission: true })` 뒤로 옮긴다(규칙 15) |
+| 로컬·미리보기에서 관리자 임명이 `dev_bypass` 로 거절된다 | 정상 — 가짜 로그인으로는 권한을 바꾸지 않는다(규칙 15) | 배포 주소에서 실제로 로그인해 시험한다 |
 | 로그인 직후 `/login?error=failed` | 토큰 검증 실패 — `PORTAL_URL` 이 pable studio 정본 주소(발급자)와 다르다 | `claim_portal_sso_key` 결과가 알려 준 발급자 주소, 또는 pable studio "SSO 키 · 스코프" 창의 "pable studio 주소" 값과 글자 그대로 대조 → 고친 뒤 재배포 |
 | 로컬에서 [로그인]을 누르면 pable studio 를 거치지 않고 테스트 사용자로 바로 들어온다 | `DEV_BYPASS_SSO=true` 가 켜져 있다(mock 세션) | 실제 왕복을 시험하려면 `.env.development.local` 의 `DEV_BYPASS_SSO` 줄을 지우거나 `false` 로 두고 개발 서버를 다시 띄운다 |
 | `/login?error=config` | 설정값 누락 또는 비밀값 불일치(재발급 뒤 옛 값) | 설정값 키 이름 확인 → 재배포. 비밀값 재발급 뒤엔 `claim_portal_sso_key`(force) 로 교체 |
 | 데이터 API 가 `portal_error` 401 | 승인 스코프 0개 · 다른 회사 계정 · DEV_BYPASS | 스코프 승인 상태 확인. mock 은 원래 pable studio API 를 못 부른다 |
 | 로그인 1분 뒤부터 데이터가 `sso_required` · 삭제 같은 동작마다 다시 로그인 | 로그인 유지(refresh) 미발급 | ① pable studio 에서 로그아웃했다가 다시 로그인(오래된 pable studio 로그인·Teams 안에서 시작한 로그인은 로그인 유지를 받지 못한다) ② 그래도 같으면 위 Bearer 절·출시 전 체크리스트 — pable studio 관리자에게 로그인 유지 설정 확인 |
 | 로그인·데이터 호출이 계속 `unavailable`(잠시 후 다시) | `PORTAL_URL` 이 다른 주소로 넘어가는 옛 주소다(비밀값이 따라가지 않게 `redirect: 'error'` 로 끊는다) 또는 pable studio 장애 | 서버 로그 `[sso] pable studio 호출 실패` 확인 → `PORTAL_URL` 을 수령 결과의 발급자 주소로 바꾸고 재배포 |
-| 자동 발송이 `admin_required` 로 멈춘다 · 서버 로그 `[sso] 서버 토큰 거절 — invalid_client` | 자동 발송용 키가 없다·그만 썼다·회수됐다, 또는 키를 재발급한 뒤 옛 값 | `get_portal_registration` 의 `serverKey` 확인 → `'issued'` 면 `claim_portal_sso_key`(재발급했으면 `force: true`) → 재배포. `'none'` 이면 다시 신청해야 한다 |
+| 자동 발송이 `admin_required` 로 멈춘다 · 서버 로그 `[sso] 서버 토큰 거절 — invalid_client` | 자동 발송용 키가 없다·그만 썼다·회수됐다, 또는 키를 재발급한 뒤 옛 값 | `get_portal_registration` 의 `serverKey` 확인 → `'issued'` 면 `claim_portal_sso_key`(재발급했으면 `force: true`) → 재배포. `'none'` 이면 다시 신청해야 한다. `'service_managed'`(정식 서비스로 승격)면 PAX 가 받을 수 없다 — pable studio 관리자에게 서비스의 서버 토큰이 켜져 있는지·서버 비밀값을 교체했는지 확인받고, 새 값이면 설정값에 넣고 재배포 |
 | 자동 발송이 `admin_required` 인데 `[sso] 서버 토큰 거절` 로그가 없다 · 로그 `[sso] 서버 토큰 설정값 없음` | `SSO_SERVER_SECRET` 이 없거나 저장 뒤 재배포하지 않았다 | `claim_portal_sso_key` 결과를 확인하고 재배포한다 |
-| 서버 로그 `[sso] 서버 토큰 거절 — unauthorized_client` | `service_unavailable` = SSO 연동이 꺼졌거나 키 승인이 없거나 정식 서비스로 승격된 직후(관리자가 서비스를 켤 때까지), 또는 **등록한 사람이 퇴사·비활성**됐다 · `server_tokens_not_enabled` = 관리자가 이 등록의 로그인 연동을 멈췄다 · `tenant_not_allowed` = 등록한 회사가 아닌 곳에서 받으려 했다 · `tenant_inactive` = 회사 이용 중지 · `network_unverified` = 사내망 전용 서비스(서버 토큰은 늘 막힌다) · `server_tokens_disabled` = pable studio 전체 서버 토큰 중지 | 코드 문제가 아니다 — 등록한 사람이 바뀌었으면 pable studio 관리자에게 등록을 옮겨 달라고, 그 밖엔 서비스 상태 확인을 요청한다 |
-| 서버 로그 `[sso] 서버 토큰 거절 — invalid_scope` | 시스템 메일 권한(`메일 발송 (시스템)`)이 빠졌다 | 사용자가 pable studio 에서 그 권한과 자동 발송용 키를 다시 신청한다 |
+| 서버 로그 `[sso] 서버 토큰 거절 — unauthorized_client` | `service_unavailable` = SSO 연동이 꺼졌거나 키 승인이 없거나 정식 서비스로 승격된 직후(관리자가 서비스를 켤 때까지), 또는 **등록한 사람이 퇴사·비활성**됐다 · `server_tokens_not_enabled` = 관리자가 이 등록의 로그인 연동을 멈췄다 · `tenant_not_allowed` = 등록한 회사가 아닌 곳에서 받으려 했다(정식 서비스로 승격된 등록이면 회사 관리 › 서버 토큰 허락에 이 서비스가 없다 · `tenant_not_shared` = 그 회사에 서비스가 공유되지 않았다) · `tenant_inactive` = 회사 이용 중지 · `network_unverified` = 사내망 전용 앱(서버 토큰은 늘 막힌다) · `server_tokens_disabled` = pable studio 전체 서버 토큰 중지 | 코드 문제가 아니다 — 등록한 사람이 바뀌었으면 pable studio 관리자에게 등록을 옮겨 달라고, 그 밖엔 서비스 상태 확인을 요청한다 |
+| 서버 로그 `[sso] 서버 토큰 거절 — invalid_scope` | 시스템 메일 권한(`메일 발송 (시스템)`)이 빠졌다 | 사용자가 pable studio 에서 그 권한과 자동 발송용 키를 다시 신청한다. 정식 서비스로 승격된 등록이면 신청이 아니라 pable studio 관리자가 회사 관리 › 서버 토큰 허락에서 이 서비스의 "메일 발송 (시스템)" 을 허락한다 |
 | 로그 `[mail] … 보냈는지 모름` | 응답 시간 초과·pable studio 502 — 실제로 갔을 수도 있다 | 표식을 남겨 다시 보내지 않는다 — 받는 사람에게 확인하고, 안 갔으면 `cron_runs` 의 그 줄을 지운 뒤 예약 주소를 다시 부른다 |
 | 자동 발송이 `admin_required` + `system_mail_from_not_registered` | 회사 시스템 발신 계정의 도메인이 허용 목록에서 빠졌다 | 회사 관리자에게 요청한다(`portal-api.md` send-as 절 — 재시도 금지) |
 | 자동 발송이 `admin_required` + `system_mail_disabled` | pable studio 전체의 시스템 발신 메일이 설정되지 않았다 — **회사 관리자가 아니라 pable studio 운영사**가 고칠 문제다 | 운영사에 알린다(회사가 자기 시스템 발신 계정을 등록해도 그 회사는 풀린다) |
 | 예약 메일이 안 간다 | 일정이 UTC 라 9시간 어긋남 · 운영 배포가 아님 · 무료 플랜 하루 1번 · 로그인 가드(`proxy.ts`·`middleware.ts`)나 `trailingSlash` 가 `/api/cron/` 을 막음 · `CRON_SECRET` 없음(503) · 표식이 남아 건너뜀(로그 `[cron] 표식 지우기 실패`) | 위 원인을 차례로 확인한다(로컬 AI 는 `get_deploy_logs` 로 배포 로그를 볼 수 있다) |
 | pable studio 화면이 "로그인 연동이 등록되지 않은 서비스예요" 인데 주소·포트는 맞다 | 등록된 배포 URL 에 경로가 있다(`https://host/app`) — pable studio 가 돌아갈 주소를 그 경로 아래로 등록했다 | 이 레시피는 도메인 루트 전용(규칙 1) — 앱을 도메인 루트에 배포하고 pable studio 등록의 배포 URL 에서 경로를 뺀다 |
+| Claude Code 같은 AI 도구가 이 앱에 로그인하지 못한다 · MCP 호출이 계속 401 | AI 도구 로그인(MCP 서버)은 웹 로그인과 따로 확인한다 | `mcp-server.md` 의 "증상 → 원인" 표 |
