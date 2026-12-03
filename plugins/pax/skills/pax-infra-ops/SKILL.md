@@ -224,6 +224,20 @@ SQL 파일을 그대로 실행하는 도구는 없습니다. 파일을 읽고 �
 - 함수·값 규칙·데이터 넣기/고치기 같은 **일회성 작업**은 DB 직결 주소·service_role 키로 도는 스크립트나 Supabase 화면용 SQL 로 돌리지 말고 `apply_supabase_change` 로 하세요 — 실행 권한·확인 질문·감사 기록이 지켜집니다. 앱의 런타임 코드(서버 라우트의 Drizzle·Prisma·service_role 접속)와 프로젝트가 원래 쓰는 마이그레이션 도구(drizzle-kit·prisma migrate)는 해당하지 않습니다.
 - Drizzle·Prisma 스키마 파일이 있는 프로젝트면 이 도구로 건 값 규칙을 스키마에도 적으세요(Drizzle `check()`) — 스키마와 실제 저장 공간이 어긋나지 않게.
 
+## 앱 코드가 DB 에 직접 붙을 때는 SSL 을 켭니다
+
+새로 만드는 저장 공간은 **SSL 없는 DB 연결을 받지 않습니다**(`no pg_hba.conf entry … SSL off` 로 거절). 서버 코드가 DB 직결 주소
+(`SUPABASE_DB_URL`)로 Drizzle·Prisma·`postgres`·`pg` 를 쓸 때는 SSL 을 켜고 붙으세요 — 예전에 만든 저장 공간에서도 SSL 연결은 그대로 됩니다.
+
+| 드라이버 | SSL 켜는 법 |
+|---|---|
+| postgres.js(`drizzle-orm/postgres-js`) | `postgres(process.env.SUPABASE_DB_URL!, { ssl: 'require' })` |
+| node-postgres `pg`(`drizzle-orm/node-postgres`) | `new Pool({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } })` |
+
+- 주소에 `sslmode=require` 만 붙이는 방식은 `pg` 가 인증서 검증으로 읽어 `self-signed certificate` 로 실패할 수 있습니다 — 위처럼 코드 옵션으로 켜고, 주소에 `sslmode` 가 있으면 빼세요.
+- 그 밖의 도구도 그 도구 문서대로 SSL 을 켜고, 인증서 검증 오류가 나면 검증 없이 암호화만 하는 설정을 쓰세요. SSL 을 끄지 마세요.
+- supabase-js(공개 키·service_role 키로 부르는 HTTPS API)는 원래 HTTPS 라 해당 없습니다.
+
 ## 파일 올리기 — pable studio 로그인 앱
 <!-- SYNC: 아래 코드는 skills/supabase-storage/SKILL.md '서버 창구' 절과 바이트 동일(supabase:selfcheck [13] 이 대조) -->
 pable studio 로그인 앱(pax-sso — `lib/sso.ts` 가 있거나 설정값 `SSO_CLIENT_ID`·`SSO_SECRET` 이 있는 앱)은 자체 세션 쿠키를 쓰고 Supabase 에는 공개 키만 보냅니다.
